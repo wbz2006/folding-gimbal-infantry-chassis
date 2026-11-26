@@ -189,6 +189,14 @@ int main(void)
     assert(DaemonIsFeedbackValid(&app_daemon));
 
     ChassisInit(); stopped(1);
+    near(motor_lf->motor_controller.speed_PID.Kp, 2.0f, 0);
+    near(motor_rf->motor_controller.speed_PID.Kp, 2.0f, 0);
+    near(motor_lb->motor_controller.speed_PID.Kp, 2.0f, 0);
+    near(motor_rb->motor_controller.speed_PID.Kp, 2.0f, 0);
+    near(motor_lf->motor_controller.current_PID.Kp, 0.5f, 0);
+    near(motor_rf->motor_controller.current_PID.Kp, 0.5f, 0);
+    near(motor_lb->motor_controller.current_PID.Kp, 0.5f, 0);
+    near(motor_rb->motor_controller.current_PID.Kp, 0.5f, 0);
     assert(chasiss_can_comm->can_ins->can_handle == &hcan2);
     assert(chasiss_can_comm->can_ins->tx_id == 0x311 && chasiss_can_comm->can_ins->rx_id == 0x312);
     assert(!CANCommIsOnline(chasiss_can_comm));
@@ -401,7 +409,8 @@ int main(void)
     assert(chassis_feedback_data.fault.motor_offline_flags == MOTOR_OFFLINE_NONE);
     // Simulate the IMU monitor; the chassis board has no direct remote-control input.
     test_imu_fault_flags = APP_IMU_FAULT_OFFLINE;
-    command(cmd,0); task(); stopped(1);
+    command(cmd,0); task(); stopped(0);
+    assert(chassis_cmd_recv.chassis_mode == CHASSIS_NO_FOLLOW);
     assert(DaemonGetFaultFlags(chassis_cmd_daemon) == 0x00010000);
     assert(!DaemonIsFeedbackValid(chassis_cmd_daemon));
     App_Fault_s transmitted_fault;
@@ -415,8 +424,11 @@ int main(void)
     assert(DaemonGetFaultFlags(chassis_cmd_daemon) == 0);
     cmd.vx = NAN; command(cmd,0); task(); stopped(1);
     assert(chassis_feedback_data.fault.comm_fault_flags == APP_COMM_FAULT_INVALID_COMMAND);
-    cmd.vx=1000; cmd.chassis_mode=(chassis_mode_e)4; command(cmd,0); task(); stopped(1);
-    assert(chassis_feedback_data.fault.comm_fault_flags == APP_COMM_FAULT_INVALID_COMMAND);
+    cmd.vx=1000; cmd.wz=5000; cmd.chassis_mode=CHASSIS_FOLDED_ROTATE; command(cmd,0); task(); stopped(0);
+    assert(chassis_feedback_data.fault.comm_fault_flags == APP_COMM_FAULT_NONE);
+    near(chassis_cmd_recv.wz, 45000, 0.001f);
+    cmd.wz=-5000; command(cmd,0); task(); stopped(0);
+    near(chassis_cmd_recv.wz, -45000, 0.001f);
     cmd.chassis_mode=CHASSIS_ZERO_FORCE; command(cmd,0); task(); stopped(1);
     near(motor_lf->motor_controller.pid_ref,0,0);
     PIDInstance pid; PID_Init_Config_s cfg={.Kp=3,.Ki=2,.MaxOut=100,.IntegralLimit=10};

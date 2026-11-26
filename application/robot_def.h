@@ -16,6 +16,7 @@
 #include "master_process.h"
 #include "stdint.h"
 #include "daemon.h"
+#include "general_def.h"
 
 /* 开发板类型定义,烧录时注意不要弄错对应功能;修改定义后需要重新编译,只能存在一个定义! */
 // #define ONE_BOARD // 单板控制整车
@@ -23,7 +24,7 @@
 // #define GIMBAL_BOARD  //云台板
 
 //#define VISION_USE_VCP  // 使用虚拟串口发送视觉数据
-#define VISION_USE_UART // 使用串口发送视觉数据
+// #define VISION_USE_UART // 当前不使用视觉串口
 
 // 底盘运动学类型
 //#define CHASSIS_DRIVE_MECANUM     // 麦克纳姆轮
@@ -44,13 +45,14 @@
 #define REDUCTION_RATIO_LOADER 49.0f // 拨盘电机的减速比,英雄需要修改为3508的19.0f
 #define NUM_PER_CIRCLE 10            // 拨盘一圈的装载量
 // 机器人底盘修改的参数,单位为mm(毫米)
-#define WHEEL_BASE 350              // 纵向轴距(前进后退方向)
-#define TRACK_WIDTH 300             // 横向轮距(左右平移方向)
+#define WHEEL_BASE 346.4823f        // 正方形轮心布置：490 mm 对角线 / sqrt(2)
+#define TRACK_WIDTH 346.4823f       // 横向轮距，与正方形轴距相同
 #define CENTER_GIMBAL_OFFSET_X 0    // 云台旋转中心距底盘几何中心的距离,前后方向,云台位于正中心时默认设为0
 #define CENTER_GIMBAL_OFFSET_Y 0    // 云台旋转中心距底盘几何中心的距离,左右方向,云台位于正中心时默认设为0
-#define RADIUS_WHEEL 60             // 轮子半径
-#define REDUCTION_RATIO_WHEEL 19.0f // 保留当前全向轮减速比
-#define CHASSIS_MAX_WHEEL_SPEED (6000.0f / 60.0f * (2.0f * 3.14159265358979323846f * RADIUS_WHEEL) / REDUCTION_RATIO_WHEEL) // 6000 rpm 换算为轮面 mm/s
+#define RADIUS_WHEEL 65             // 轮子半径
+#define REDUCTION_RATIO_WHEEL 15.7f // 保留当前全向轮减速比
+#define CHASSIS_MAX_MOTOR_RPM 6000.0f // 电机转子转速上限，rpm
+#define CHASSIS_MAX_WHEEL_SPEED (CHASSIS_MAX_MOTOR_RPM * RPM_2_RAD_PER_SEC * RADIUS_WHEEL / REDUCTION_RATIO_WHEEL) // 轮面速度上限，mm/s
 
 #define GYRO2GIMBAL_DIR_YAW 1   // 陀螺仪数据相较于云台的yaw的方向,1为相同,-1为相反
 #define GYRO2GIMBAL_DIR_PITCH 1 // 陀螺仪数据相较于云台的pitch的方向,1为相同,-1为相反
@@ -95,7 +97,7 @@ typedef enum
     CHASSIS_ROTATE,            // 小陀螺模式
     CHASSIS_NO_FOLLOW,         // 不跟随，允许全向平移
     CHASSIS_FOLLOW_GIMBAL_YAW, // 跟随模式，底盘叠加角度环控制
-    CHASSIS_FOLDED_ROTATE = 4, // 废弃，保留协议编号；CMD 不再发送
+    CHASSIS_FOLDED_ROTATE = 4, // 折叠态：左横杆控制底盘旋转，Yaw 零力矩
 } chassis_mode_e;
 
 // 云台模式设置
@@ -125,6 +127,7 @@ typedef enum
 typedef enum
 {
     FOLD_STEP_LEVEL_UPPER_PITCH,
+    FOLD_STEP_CENTER_YAW,
     FOLD_STEP_MOVE_LOWER_PITCH,
     FOLD_STEP_FINISH,
 } fold_step_e;
@@ -133,6 +136,7 @@ typedef enum
 {
     LOWER_PITCH_FOLD,
     LOWER_PITCH_DEPLOY,
+    YAW_FOLD,
     UPPER_PITCH_FOLD,
 } gimbal_reach_target_type_e;
 
@@ -244,6 +248,7 @@ typedef struct
 {
     attitude_t gimbal_imu_data;
     float yaw_motor_single_round_angle; // 本地反馈，degree，保留达妙角度小数
+    float yaw_motor_position_rad; // 本地电机位置反馈，rad
 
     gimbal_fold_state_e fold_state;
     uint8_t feedback_valid; // 三电机与 IMU 均有有效且新鲜的反馈

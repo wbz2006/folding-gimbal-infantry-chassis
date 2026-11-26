@@ -59,16 +59,16 @@ void ChassisInit()
         .can_init_config.can_handle = &hcan3,
         .controller_param_init_config = {
             .speed_PID = {
-                .Kp = 10, // 4.5
-                .Ki = 0,  // 0
-                .Kd = 0,  // 0
+                .Kp = 2,
+                .Ki = 0,
+                .Kd = 0,
                 .IntegralLimit = 3000,
                 .Improve = PID_Trapezoid_Intergral | PID_Integral_Limit | PID_Derivative_On_Measurement,
                 .MaxOut = 12000,
             },
             .current_PID = {
-                .Kp = 0.5, // 0.4
-                .Ki = 0,   // 0
+                .Kp = 0.5,
+                .Ki = 0,
                 .Kd = 0,
                 .IntegralLimit = 3000,
                 .Improve = PID_Trapezoid_Intergral | PID_Integral_Limit | PID_Derivative_On_Measurement,
@@ -84,19 +84,19 @@ void ChassisInit()
         .motor_type = M3508,
     };
 
-    chassis_motor_config.can_init_config.tx_id = 1;
+    chassis_motor_config.can_init_config.tx_id = 2;
     chassis_motor_config.controller_setting_init_config.motor_reverse_flag = MOTOR_DIRECTION_REVERSE;
     motor_lf = DJIMotorInit(&chassis_motor_config);
 
-    chassis_motor_config.can_init_config.tx_id = 2;
+    chassis_motor_config.can_init_config.tx_id = 1;
     chassis_motor_config.controller_setting_init_config.motor_reverse_flag = MOTOR_DIRECTION_REVERSE;
     motor_rf = DJIMotorInit(&chassis_motor_config);
 
-    chassis_motor_config.can_init_config.tx_id = 4;
+    chassis_motor_config.can_init_config.tx_id = 3;
     chassis_motor_config.controller_setting_init_config.motor_reverse_flag = MOTOR_DIRECTION_REVERSE;
     motor_lb = DJIMotorInit(&chassis_motor_config);
 
-    chassis_motor_config.can_init_config.tx_id = 3;
+    chassis_motor_config.can_init_config.tx_id = 4;
     chassis_motor_config.controller_setting_init_config.motor_reverse_flag = MOTOR_DIRECTION_REVERSE;
     motor_rb = DJIMotorInit(&chassis_motor_config);
 
@@ -104,11 +104,7 @@ void ChassisInit()
 #ifdef CHASSIS_BOARD
     Chassis_IMU_data = INS_GetData();
 #endif
-
     referee_data = UITaskInit(&huart1,&ui_data); // 裁判系统初始化,会同时初始化UI
-
-
-
     // 发布订阅初始化,如果为双板,则需要can comm来传递消息
 #ifdef CHASSIS_BOARD
     CANComm_Init_Config_s comm_conf = {
@@ -158,7 +154,7 @@ static void MecanumCalculate()
 
 #ifdef CHASSIS_DRIVE_OMNI_X
 #define COS45 0.70710678f
-#define OMNI_L (LF_CENTER)
+#define OMNI_L (LF_CENTER * COS45)
 static void OmniCalculate()
 {
     // X 型布置下，各轮沿 45° 方向滚动，平移和旋转分量投影到对应轮轴。
@@ -212,7 +208,7 @@ static void EstimateSpeed()
     chassis_feedback_data.real_vy = 0;
     chassis_feedback_data.real_wz = 0;
     // 任一轮组反馈离线时，反馈值保持为零，避免把过期数据继续上传。
-    if (!DaemonIsFeedbackValid(chassis_cmd_daemon))
+    if (chassis_feedback_data.fault.motor_offline_flags != MOTOR_OFFLINE_NONE)
         return;
     float speed_lf = motor_lf->measure.speed_aps * MOTOR_TO_LINEAR;
     float speed_rf = motor_rf->measure.speed_aps * MOTOR_TO_LINEAR;
@@ -269,8 +265,11 @@ void ChassisTask()
     if (ChassisCommandValid() == 0)
         chassis_feedback_data.fault.comm_fault_flags |= APP_COMM_FAULT_INVALID_COMMAND;
 
-    // 通用函数同步故障快照和设备反馈有效性；底盘自身负责故障后的命令清除与停机。
-    if (AppFaultUpdate(chassis_cmd_daemon, &chassis_feedback_data.fault) != 0)
+    // IMU 状态只作反馈；底盘运动停机由命令、轮电机和控制输入故障决定。
+    AppFaultUpdate(chassis_cmd_daemon, &chassis_feedback_data.fault);
+    if (chassis_feedback_data.fault.comm_fault_flags != APP_COMM_FAULT_NONE ||
+        chassis_feedback_data.fault.motor_offline_flags != MOTOR_OFFLINE_NONE ||
+        chassis_feedback_data.fault.control_fault_flags != APP_CONTROL_FAULT_NONE)
     {
         // 清除故障前的速度、偏角和可能的非有限值，避免继续参与后面的坐标变换与解算。
         // 下一周期重新接收并检查命令，全部检查通过后才允许恢复运动。
@@ -301,6 +300,9 @@ void ChassisTask()
     }
     case CHASSIS_ROTATE: // 自旋,同时保持全向机动;当前wz维持定值,后续增加不规则的变速策略
         chassis_cmd_recv.wz = 4000;
+        break;
+    case CHASSIS_FOLDED_ROTATE:
+        chassis_cmd_recv.wz = 10.0f * float_constrain(chassis_cmd_recv.wz, -4500.0f, 4500.0f);
         break;
     default:
         break;
@@ -380,7 +382,8 @@ static uint8_t ChassisCommandValid(void)
     return chassis_cmd_recv.chassis_mode == CHASSIS_ZERO_FORCE ||
            chassis_cmd_recv.chassis_mode == CHASSIS_ROTATE ||
            chassis_cmd_recv.chassis_mode == CHASSIS_NO_FOLLOW ||
-           chassis_cmd_recv.chassis_mode == CHASSIS_FOLLOW_GIMBAL_YAW;
+           chassis_cmd_recv.chassis_mode == CHASSIS_FOLLOW_GIMBAL_YAW ||
+           chassis_cmd_recv.chassis_mode == CHASSIS_FOLDED_ROTATE;
 }
 
 /**
