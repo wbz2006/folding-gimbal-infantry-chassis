@@ -54,12 +54,12 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-#define W25Qxx_NumByteToTest   	32*1024					// ²âÊÔÊı¾İµÄ³¤¶È£¬32K
+#define W25Qxx_NumByteToTest   	32*1024					// æµ‹è¯•æ•°æ®çš„é•¿åº¦ï¼Œ32K
 
-int32_t OSPI_Status ; 		 //¼ì²â±êÖ¾Î»
+int32_t OSPI_Status ; 		 //æ£€æµ‹æ ‡å¿—ä½
 
-uint8_t  W25Qxx_WriteBuffer[W25Qxx_NumByteToTest];		//	Ğ´Êı¾İÊı×é
-uint8_t  W25Qxx_ReadBuffer[W25Qxx_NumByteToTest];		//	¶ÁÊı¾İÊı×é
+uint8_t  W25Qxx_WriteBuffer[W25Qxx_NumByteToTest];		//	å†™æ•°æ®æ•°ç»„
+uint8_t  W25Qxx_ReadBuffer[W25Qxx_NumByteToTest];		//	è¯»æ•°æ®æ•°ç»„
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -124,7 +124,7 @@ int main(void)
   MX_UART9_Init();
   MX_I2C2_Init();
   /* USER CODE BEGIN 2 */
-  RobotInit(); // Î¨Ò»µÄ³õÊ¼»¯º¯Êı
+  RobotInit(); // å”¯ä¸€çš„åˆå§‹åŒ–å‡½æ•°
   LOGINFO("[main] SystemInit() and RobotInit() done");
   /* USER CODE END 2 */
 
