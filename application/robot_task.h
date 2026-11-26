@@ -35,7 +35,12 @@ void StartUITASK(void const *argument);
  */
 void OSTaskInit()
 {
+#if defined(ONE_BOARD) || defined(GIMBAL_BOARD) || defined(CHASSIS_BOARD)
+    osThreadDef(instask, StartINSTASK, osPriorityNormal, 0, 512);
+    insTaskHandle = osThreadCreate(osThread(instask), NULL);
+#else
     insTaskHandle = NULL;
+#endif
 
     osThreadDef(motortask, StartMOTORTASK, osPriorityNormal, 0, 256);
     motorTaskHandle = osThreadCreate(osThread(motortask), NULL);
@@ -69,7 +74,6 @@ __attribute__((noreturn)) void StartINSTASK(void const *argument)
         ins_dt = DWT_GetTimeline_ms() - ins_start;
         if (ins_dt > 1)
             LOGERROR("[freeRTOS] INS Task is being DELAY! dt = [%f]", &ins_dt);
-        VisionSend(); // 解算完成后发送视觉数据,但是当前的实现不太优雅,后续若添加硬件触发需要重新考虑结构的组织
         osDelay(1);
     }
 }

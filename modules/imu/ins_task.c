@@ -18,7 +18,6 @@
 #include "tim.h"
 #include "user_lib.h"
 #include "general_def.h"
-#include "master_process.h"
 #include "arm_math.h"
 #include "daemon.h"
 
@@ -198,7 +197,6 @@ void INS_Task(void)
         has_sample = 1;
         imu_fault_flags = APP_IMU_FAULT_NONE;
 
-        VisionSetAltitude(INS.Yaw, INS.Pitch, INS.Roll);
     }
 
     if ((count++ % 1000) == 0)
