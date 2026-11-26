@@ -3,6 +3,7 @@
 #include <stddef.h>
 typedef struct { int unused; } UART_HandleTypeDef;
 typedef struct { int unused; } CAN_HandleTypeDef;
+typedef struct { int unused; } SPI_HandleTypeDef;
 extern UART_HandleTypeDef huart1;
 extern CAN_HandleTypeDef hcan1, hcan2, hcan3;
 #define hfdcan1 hcan1

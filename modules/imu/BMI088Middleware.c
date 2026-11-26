@@ -38,7 +38,7 @@ uint8_t BMI088_read_write_byte(uint8_t txdata)
     if (spi_failed)
         return 0;
     // 初始化在 INS 任务中运行，HAL tick 已启用；首次失败后跳过本次操作的其余字节。
-    if (HAL_SPI_TransmitReceive(BMI088_SPI, &txdata, &rx_data, 1, 1) != HAL_OK)
+    if (HAL_SPI_TransmitReceive(BMI088_SPI, &txdata, &rx_data, 1, 2) != HAL_OK)
     {
         spi_failed = 1;
         return 0;

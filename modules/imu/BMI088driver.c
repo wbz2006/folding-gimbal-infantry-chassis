@@ -5,8 +5,6 @@
 #include "bsp_log.h"
 #include <math.h>
 
-#pragma message "this is a legacy support. test the new BMI088 module as soon as possible."
-
 float BMI088_ACCEL_SEN = BMI088_ACCEL_6G_SEN;
 float BMI088_GYRO_SEN = BMI088_GYRO_2000_SEN;
 
@@ -102,13 +100,12 @@ uint8_t BMI088Init(SPI_HandleTypeDef *bmi088_SPI, uint8_t calibrate)
 
     error |= bmi088_accel_init();
     error |= bmi088_gyro_init();
-    if (error != BMI088_NO_ERROR || BMI088_TransferFailed())
+    if (error != BMI088_NO_ERROR)
+        return error;
+    if (BMI088_TransferFailed())
         return BMI088_NO_SENSOR;
     if (calibrate)
-    {
-        if (!Calibrate_MPU_Offset(&BMI088))
-            return BMI088_NO_SENSOR;
-    }
+        return Calibrate_MPU_Offset(&BMI088);
     else
     {
         BMI088.GyroOffset[0] = GxOFFSET;
@@ -125,7 +122,8 @@ uint8_t BMI088Init(SPI_HandleTypeDef *bmi088_SPI, uint8_t calibrate)
 static uint8_t Calibrate_MPU_Offset(IMU_Data_t *bmi088)
 {
     static float startTime;
-    static uint16_t CaliTimes = 6000;
+    // At the measured SPI sampling rate, 30000 samples span about 20 s.
+    static uint16_t CaliTimes = 30000;
     uint8_t buf[8] = {0, 0, 0, 0, 0, 0};
     int16_t bmi088_raw_temp;
     float gyroMax[3], gyroMin[3];
@@ -134,18 +132,6 @@ static uint8_t Calibrate_MPU_Offset(IMU_Data_t *bmi088)
     startTime = DWT_GetTimeline_s();
     do
     {
-        if (DWT_GetTimeline_s() - startTime > 12)
-        {
-            // ��????
-            bmi088->GyroOffset[0] = GxOFFSET;
-            bmi088->GyroOffset[1] = GyOFFSET;
-            bmi088->GyroOffset[2] = GzOFFSET;
-            bmi088->gNorm = gNORM;
-            bmi088->TempWhenCali = 40;
-            LOGERROR("[BMI088] Calibrate Failed! Use offline params");
-            break;
-        }
-
         DWT_Delay(0.005);
         bmi088->gNorm = 0;
         bmi088->GyroOffset[0] = 0;
@@ -154,7 +140,17 @@ static uint8_t Calibrate_MPU_Offset(IMU_Data_t *bmi088)
 
         for (uint16_t i = 0; i < CaliTimes; ++i)
         {
+            if (DWT_GetTimeline_s() - startTime > 30)
+            {
+                LOGERROR("[BMI088] Calibration timed out");
+                return BMI088_CALI_TIMEOUT;
+            }
+            BMI088_BeginTransfer();
+            uint8_t accel_id;
+            BMI088_accel_read_single_reg(BMI088_ACC_CHIP_ID, accel_id);
             BMI088_accel_read_muli_reg(BMI088_ACCEL_XOUT_L, buf, 6);
+            if (BMI088_TransferFailed() || accel_id != BMI088_ACC_CHIP_ID_VALUE)
+                return BMI088_NO_SENSOR;
             bmi088_raw_temp = (int16_t)((buf[1]) << 8) | buf[0];
             bmi088->Accel[0] = bmi088_raw_temp * BMI088_ACCEL_SEN;
             bmi088_raw_temp = (int16_t)((buf[3]) << 8) | buf[2];
@@ -168,7 +164,7 @@ static uint8_t Calibrate_MPU_Offset(IMU_Data_t *bmi088)
 
             BMI088_gyro_read_muli_reg(BMI088_GYRO_CHIP_ID, buf, 8);
             if (BMI088_TransferFailed() || buf[0] != BMI088_GYRO_CHIP_ID_VALUE)
-                return 0;
+                return BMI088_NO_SENSOR;
             if (buf[0] == BMI088_GYRO_CHIP_ID_VALUE)
             {
                 bmi088_raw_temp = (int16_t)((buf[3]) << 8) | buf[2];
@@ -228,7 +224,7 @@ static uint8_t Calibrate_MPU_Offset(IMU_Data_t *bmi088)
 
         BMI088_accel_read_muli_reg(BMI088_TEMP_M, buf, 2);
         if (BMI088_TransferFailed())
-            return 0;
+            return BMI088_NO_SENSOR;
         bmi088_raw_temp = (int16_t)((buf[0] << 3) | (buf[1] >> 5));
         if (bmi088_raw_temp > 1023)
             bmi088_raw_temp -= 2048;
@@ -245,7 +241,7 @@ static uint8_t Calibrate_MPU_Offset(IMU_Data_t *bmi088)
              fabsf(bmi088->GyroOffset[2]) > 0.01f);
 
     bmi088->AccelScale = 9.81f / bmi088->gNorm;
-    return 1;
+    return BMI088_NO_ERROR;
 }
 
 uint8_t bmi088_accel_init(void)
